@@ -1,234 +1,98 @@
-# Smart Campus Sensor & Room Management API
+# Smart Campus API - 5COSC022W Coursework
 
-A RESTful API built with **JAX-RS (Jersey 3)** and an embedded **Grizzly HTTP server** for managing campus rooms and sensors as part of the University of Westminster 5COSC022W coursework.
+This is my JAX-RS REST API for the Smart Campus coursework. The API manages rooms and sensors on a university campus. I used Jersey with an embedded Grizzly server and all data is stored in memory using HashMaps (no database).
 
----
+## How to run
 
-## API Overview
+You need JDK 17 and NetBeans (or Maven installed separately).
 
-The API provides endpoints to manage:
-- **Rooms** — physical spaces on campus (e.g., labs, libraries)
-- **Sensors** — hardware devices deployed in rooms (temperature, CO2, occupancy, etc.)
-- **Sensor Readings** — historical measurement logs per sensor
+1. Open NetBeans and go to File > Open Project, then select the smartcampus folder
+2. Right click the project and click Clean and Build, wait for it to finish downloading dependencies
+3. Right click again and click Run
+4. You should see "Smart Campus API started at: http://localhost:8080/api/v1/" in the output
+5. The server is now running, open Postman to test it
 
-Base URL: `http://localhost:8080/api/v1`
+To stop the server press ENTER in the NetBeans output panel.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1` | Discovery – API metadata and resource links |
-| GET | `/api/v1/rooms` | List all rooms |
-| POST | `/api/v1/rooms` | Create a new room |
-| GET | `/api/v1/rooms/{roomId}` | Get a specific room |
-| DELETE | `/api/v1/rooms/{roomId}` | Delete a room (blocked if sensors exist) |
-| GET | `/api/v1/sensors` | List all sensors (supports `?type=` filter) |
-| POST | `/api/v1/sensors` | Register a new sensor |
-| GET | `/api/v1/sensors/{sensorId}` | Get a specific sensor |
-| GET | `/api/v1/sensors/{sensorId}/readings` | Get reading history |
-| POST | `/api/v1/sensors/{sensorId}/readings` | Add a new reading |
+You can also run it from command line after building:
+java -jar target/smartcampus-1.0-SNAPSHOT.jar
 
----
+## What the API does
 
-## How to Build and Run
+The API has three main resources - Rooms, Sensors and SensorReadings. Rooms contain sensors and sensors have a history of readings. The base URL is http://localhost:8080/api/v1/
 
-### Prerequisites
-- Java JDK 17 or newer
-- NetBeans IDE (with Maven built in) **or** Maven 3.8+ installed separately
+Endpoints available:
+- GET /rooms - get all rooms
+- POST /rooms - create a room
+- GET /rooms/{roomId} - get one room
+- DELETE /rooms/{roomId} - delete a room (will fail with 409 if the room has sensors)
+- GET /sensors - get all sensors, can filter with ?type=CO2 for example
+- POST /sensors - register a sensor (roomId must exist or you get 422)
+- GET /sensors/{sensorId} - get one sensor
+- GET /sensors/{sensorId}/readings - get reading history for a sensor
+- POST /sensors/{sensorId}/readings - add a new reading (fails with 403 if sensor is in MAINTENANCE)
 
-### Step 1 – Open the project in NetBeans
-1. Open NetBeans
-2. Click **File → Open Project**
-3. Navigate to the `smartcampus` folder and open it (NetBeans will detect it as a Maven project)
+## Sample curl commands
 
-### Step 2 – Build the project
-1. Right-click the project in the Projects panel
-2. Click **Clean and Build**
-3. Wait for Maven to download dependencies (first build takes ~1–2 minutes)
-
-### Step 3 – Run the server
-1. Right-click the project → **Run**
-2. NetBeans will launch `Main.java`, which starts the Grizzly server
-3. You will see in the console:
-   ```
-   Smart Campus API started at: http://localhost:8080/api/v1
-   Press ENTER to stop the server...
-   ```
-
-### Step 4 – Test with Postman or curl
-The API is now running at `http://localhost:8080/api/v1`
-
----
-
-## Sample curl Commands
-
-### 1. Discovery endpoint
-```bash
-curl -X GET http://localhost:8080/api/v1
-```
-
-### 2. Get all rooms
-```bash
+Get all rooms:
 curl -X GET http://localhost:8080/api/v1/rooms
-```
 
-### 3. Create a new room
-```bash
-curl -X POST http://localhost:8080/api/v1/rooms \
-  -H "Content-Type: application/json" \
-  -d '{"id":"ENG-205","name":"Engineering Workshop","capacity":40}'
-```
+Create a room:
+curl -X POST http://localhost:8080/api/v1/rooms -H "Content-Type: application/json" -d '{"id":"ENG-205","name":"Engineering Workshop","capacity":40}'
 
-### 4. Create a new sensor (valid roomId)
-```bash
-curl -X POST http://localhost:8080/api/v1/sensors \
-  -H "Content-Type: application/json" \
-  -d '{"id":"TEMP-002","type":"Temperature","status":"ACTIVE","currentValue":21.0,"roomId":"ENG-205"}'
-```
-
-### 5. Create a sensor with invalid roomId (triggers 422 error)
-```bash
-curl -X POST http://localhost:8080/api/v1/sensors \
-  -H "Content-Type: application/json" \
-  -d '{"id":"TEMP-999","type":"Temperature","status":"ACTIVE","currentValue":0.0,"roomId":"FAKE-999"}'
-```
-
-### 6. Filter sensors by type
-```bash
-curl -X GET "http://localhost:8080/api/v1/sensors?type=CO2"
-```
-
-### 7. Add a reading to a sensor
-```bash
-curl -X POST http://localhost:8080/api/v1/sensors/TEMP-001/readings \
-  -H "Content-Type: application/json" \
-  -d '{"value":24.7}'
-```
-
-### 8. Get reading history for a sensor
-```bash
-curl -X GET http://localhost:8080/api/v1/sensors/TEMP-001/readings
-```
-
-### 9. Try to add a reading to a MAINTENANCE sensor (triggers 403)
-```bash
-curl -X POST http://localhost:8080/api/v1/sensors/OCC-001/readings \
-  -H "Content-Type: application/json" \
-  -d '{"value":5.0}'
-```
-
-### 10. Delete a room that has sensors (triggers 409 Conflict)
-```bash
+Try to delete a room that has sensors (will get 409):
 curl -X DELETE http://localhost:8080/api/v1/rooms/LIB-301
-```
 
-### 11. Delete a room safely (first remove its sensors or use an empty room)
-```bash
-curl -X DELETE http://localhost:8080/api/v1/rooms/ENG-205
-```
+Create a sensor with a fake roomId (will get 422):
+curl -X POST http://localhost:8080/api/v1/sensors -H "Content-Type: application/json" -d '{"id":"TEMP-999","type":"Temperature","status":"ACTIVE","currentValue":0.0,"roomId":"FAKE-999"}'
 
----
+Filter sensors by type:
+curl -X GET "http://localhost:8080/api/v1/sensors?type=CO2"
 
-## Report – Answers to Coursework Questions
+Add a reading to a sensor:
+curl -X POST http://localhost:8080/api/v1/sensors/TEMP-001/readings -H "Content-Type: application/json" -d '{"value":24.7}'
 
-### Part 1.1 – JAX-RS Resource Lifecycle
+Try to add reading to a MAINTENANCE sensor (will get 403):
+curl -X POST http://localhost:8080/api/v1/sensors/OCC-001/readings -H "Content-Type: application/json" -d '{"value":5.0}'
 
-By default, JAX-RS creates a **new instance of each resource class for every incoming HTTP request** (request-scoped). This means fields declared inside a resource class are not shared between requests and cannot be used to hold persistent state.
+## Report - Answers to questions
 
-This has a direct impact on data management: because each request gets a fresh object, any in-memory data stored as instance variables would be lost after the request completes. To solve this, this project uses a **Singleton `DataStore` class** (accessed via `DataStore.getInstance()`) that lives for the entire lifetime of the application. All resource classes retrieve this single shared instance, so data persists across requests.
+Part 1.1 - JAX-RS lifecycle and data management
 
-Because multiple requests can arrive simultaneously and all modify the same `DataStore`, thread safety is critical. The project uses `ConcurrentHashMap` for all data collections, which allows safe concurrent reads and writes without explicit `synchronized` blocks, preventing race conditions and data corruption.
+By default JAX-RS creates a new instance of each resource class for every single request that comes in, so its request-scoped. This means you cant store data as instance variables inside resource classes because they get thrown away after each request. To get around this i used a singleton DataStore class which stays alive for the whole time the server is running. All resource classes call DataStore.getInstance() to access the same shared data. Since multiple requests can hit the server at the same time i used ConcurrentHashMap instead of a regular HashMap so that reads and writes dont clash with each other and cause data corruption.
 
----
+Part 1.2 - HATEOAS
 
-### Part 1.2 – HATEOAS and Hypermedia
+HATEOAS means that when you call an API endpoint the response includes links to other related endpoints, rather than the client having to figure out URLs from documentation. So for example the discovery endpoint returns links to /api/v1/rooms and /api/v1/sensors directly in the JSON. This is useful for client developers because they dont need to read separate static docs to know what URLs exist, they can just follow the links in the response. It also means if the server changes a URL the client doesnt break as long as it follows the links.
 
-HATEOAS (Hypermedia as the Engine of Application State) means that API responses include links to related actions and resources, rather than requiring clients to construct URLs themselves from external documentation.
+Part 2.1 - Returning IDs vs full objects
 
-This benefits client developers significantly: instead of needing to read static docs to know that creating a sensor requires POSTing to `/api/v1/sensors`, the discovery endpoint at `/api/v1` returns those URLs directly in the response. Clients can navigate the entire API programmatically. This makes the API **self-documenting**, reduces coupling between client and server (the server can change URL structures without breaking clients), and lowers the learning curve for new integrators.
+If you return only IDs in a list response then the response is very small which is good for bandwidth, but the client then has to make a separate GET request for each ID to get the actual data which creates a lot of extra requests. Returning full objects means the client gets everything in one go which is more convenient but the response can get quite large if there are thousands of rooms. For this project i returned full objects since the dataset is small, but in a real system with lots of rooms you would want pagination.
 
----
+Part 2.2 - Is DELETE idempotent
 
-### Part 2.1 – Returning IDs vs Full Objects in Lists
+Yes DELETE is idempotent in my implementation. Idempotent means calling it multiple times has the same effect as calling it once. If you DELETE a room that exists and has no sensors it returns 204 and removes the room. If you call DELETE again on that same room it no longer exists so it just returns 204 again without doing anything. The end result is the same both times - the room doesnt exist. If the room has sensors then every DELETE call returns 409 consistently which is also idempotent.
 
-Returning only IDs (e.g., `["LIB-301", "LAB-101"]`) minimises payload size, which benefits APIs with thousands of resources by reducing bandwidth and response time. However, clients must then make a separate GET request for each ID to retrieve useful information, leading to the "N+1 request problem."
+Part 3.1 - @Consumes and content type mismatches
 
-Returning full room objects in the list is more convenient for clients (all data in one call) but increases payload size. For a campus system with hundreds of rooms, this could result in large responses. The preferred modern approach is to return full objects by default but support pagination and field filtering, which is the approach used in this implementation.
+The @Consumes(MediaType.APPLICATION_JSON) annotation tells JAX-RS that this endpoint only accepts requests with Content-Type: application/json. If a client sends the request with Content-Type: text/plain or application/xml then JAX-RS will reject the request automatically before it even reaches my code and return a 415 Unsupported Media Type error. I dont need to write any code to handle this, JAX-RS does it for me.
 
----
+Part 3.2 - Query params vs path params for filtering
 
-### Part 2.2 – Is DELETE Idempotent?
+Using a query parameter like GET /sensors?type=CO2 is better than putting the filter in the path like GET /sensors/type/CO2 for a few reasons. Query params are optional by nature so GET /sensors still works without any filter, whereas path params would need a completely separate route. Also if you want to filter by multiple things like type and status at the same time, query params handle this naturally with ?type=CO2&status=ACTIVE but doing this with path segments gets messy. Path segments should identify a specific resource not filter a collection.
 
-Yes, the DELETE implementation is **idempotent**. Idempotency means that making the same request multiple times produces the same server state as making it once.
+Part 4.1 - Sub-resource locator pattern
 
-In this implementation:
-- First DELETE on a room that exists and has no sensors → room is removed, returns `204 No Content`
-- Second DELETE on the same (now non-existent) room → the room is not found, but the server still returns `204 No Content` rather than `404`
+Instead of putting all the endpoint logic in one giant class, the sub-resource locator pattern lets you delegate part of the URL to a separate class. In my code SensorResource handles /sensors/{sensorId} and then returns a new SensorReadingResource object to handle /sensors/{sensorId}/readings. This keeps the code organised because sensor logic and reading logic are in separate files. If the API grows bigger this becomes really important because one massive class with every endpoint in it would be very hard to maintain and debug. Each class has one job which makes it easier to test too.
 
-The server state after both calls is identical: the room does not exist. This is correct REST behaviour. If the room has sensors, the first call returns `409 Conflict` every time (also consistent and therefore idempotent in effect).
+Part 5.2 - 422 vs 404 for missing references
 
----
+When a client posts a sensor with a roomId that doesnt exist, returning 404 would be confusing because 404 means the URL you requested was not found but the URL /api/v1/sensors is perfectly valid. The problem isnt the URL, its the data inside the request body. 422 Unprocessable Entity is more accurate because it means i understood your request and the JSON is valid but the data inside doesnt make sense, which is exactly whats happening - the roomId references something that doesnt exist.
 
-### Part 3.1 – @Consumes and Content-Type Mismatches
+Part 5.4 - Security risks of exposing stack traces
 
-The `@Consumes(MediaType.APPLICATION_JSON)` annotation tells JAX-RS that the POST endpoint only accepts requests with a `Content-Type: application/json` header.
+If a Java stack trace gets returned to an API consumer it can reveal a lot of information that helps attackers. It shows the full file paths on the server which reveals the directory structure. It shows which libraries are being used and their exact version numbers so attackers can look up known vulnerabilities for those versions. It also shows class names and method names and line numbers which gives attackers a partial map of how the code works. My global exception mapper catches all unexpected errors and returns a generic 500 message to the client while logging the full trace on the server side only.
 
-If a client sends data with `Content-Type: text/plain` or `Content-Type: application/xml`, JAX-RS will automatically reject the request before it even reaches the resource method, returning an **HTTP 415 Unsupported Media Type** response. No custom code is needed — the JAX-RS runtime handles this mismatch entirely, protecting the endpoint from malformed or unexpected input formats.
+Part 5.5 - Why filters are better than manual logging
 
----
-
-### Part 3.2 – @QueryParam vs Path Parameter for Filtering
-
-Using a query parameter (`GET /api/v1/sensors?type=CO2`) is superior to a path parameter (`GET /api/v1/sensors/type/CO2`) for filtering because:
-
-1. **Query parameters are optional by nature** — the base endpoint `GET /api/v1/sensors` still works without any filter, whereas a path-based design would need a separate route.
-2. **Multiple filters compose cleanly** — e.g., `?type=CO2&status=ACTIVE` is natural; path-based multi-filtering becomes deeply nested and unreadable.
-3. **REST conventions** — path segments should identify a specific resource (e.g., `/sensors/TEMP-001`). Filtering is a query concern, not a resource identity concern.
-4. **Caching and bookmarking** — query parameters are a well-understood web convention for search/filter, making them easier to cache and share.
-
----
-
-### Part 4.1 – Sub-Resource Locator Pattern
-
-The Sub-Resource Locator pattern delegates handling of a URL sub-path to a separate dedicated class. In this project, `SensorResource` handles `/sensors/{sensorId}` and then returns a `SensorReadingResource` instance to handle `/sensors/{sensorId}/readings`.
-
-The architectural benefits are significant:
-
-- **Separation of concerns** — sensor logic and reading logic live in separate classes, each focused on one responsibility.
-- **Maintainability** — as the API grows, a single "god class" with every endpoint becomes unmaintainable. Delegation keeps files small and focused.
-- **Reusability** — `SensorReadingResource` could in theory be reused in other contexts.
-- **Testability** — each class can be unit-tested independently.
-
-This mirrors real-world enterprise patterns where large APIs are broken into controller hierarchies rather than monolithic files.
-
----
-
-### Part 5.2 – HTTP 422 vs 404 for Missing References
-
-When a client POSTs a new sensor with a `roomId` that doesn't exist, returning `404 Not Found` would be misleading — it implies the URL the client requested was not found, when in reality the URL `/api/v1/sensors` is perfectly valid.
-
-`422 Unprocessable Entity` is semantically accurate because the request was **syntactically correct** (valid JSON, correct Content-Type) but **semantically invalid** — the data inside the payload referenced a resource (`roomId`) that doesn't exist. The server understood the request but could not process it due to a logical data error. This gives the client a much clearer signal about what went wrong and where to fix it.
-
----
-
-### Part 5.4 – Cybersecurity Risks of Exposing Stack Traces
-
-Exposing raw Java stack traces to API consumers is a serious security risk for several reasons:
-
-1. **Internal path disclosure** — stack traces reveal full file system paths (e.g., `/home/user/project/src/...`), exposing server directory structure.
-2. **Library and version disclosure** — stack traces show exact library names and versions (e.g., `jersey-server-3.1.3`), allowing attackers to look up known CVEs for those specific versions.
-3. **Application logic exposure** — the trace reveals class names, method names, and line numbers, giving attackers a partial map of the codebase to identify vulnerable code paths.
-4. **Database/query structure** — SQL exceptions in traces can expose table names, column names, and query structures useful for SQL injection attacks.
-
-The global `ExceptionMapper<Throwable>` in this project ensures all unexpected errors return a generic `500` message to the client, while logging the full trace server-side only — where it is useful for debugging but invisible to attackers.
-
----
-
-### Part 5.5 – Why Use Filters for Cross-Cutting Concerns
-
-Using a JAX-RS filter for logging is far superior to manually adding `Logger.info()` calls in every resource method because:
-
-1. **Single point of control** — the `LoggingFilter` class logs every request and response automatically. Adding a new endpoint requires zero extra logging code.
-2. **Consistency** — manual logging is easily forgotten or inconsistently formatted; a filter guarantees uniform log entries for every single request.
-3. **Separation of concerns** — resource methods should only contain business logic. Logging, authentication, and CORS are cross-cutting concerns that belong in filters, not scattered through business code.
-4. **Maintainability** — to change the log format, you edit one class, not dozens of resource methods.
-
-This is a standard application of the **Aspect-Oriented Programming (AOP)** principle, which JAX-RS filters implement natively.
+If i put Logger.info() calls inside every single resource method i would need to add it to every new endpoint i create and if i want to change the format i have to go through every method to update it. Using a JAX-RS filter means the logging happens automatically for every request and response without touching the resource methods at all. Its also more consistent because i cant accidentally forget to add logging to a new endpoint. The resource methods stay focused on the actual business logic and the filter handles the logging separately.
